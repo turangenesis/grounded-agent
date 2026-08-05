@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>grounded-agent - how it works</title>
+<meta name="description" content="An interactive, real-data walkthrough of the grounded-agent retrieval pipeline: grounded, cited answers and honest escalation.">
+<meta name="theme-color" content="#0a0c11">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>%F0%9F%8E%AF</text></svg>">
+</head>
+<body>
+<style>
+  :root {
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+    /* cool, blue-biased neutrals - light theme base */
+    --ground: #eef1f7;
+    --panel: #ffffff;
+    --panel-2: #f5f8fd;
+    --edge: #dfe4ee;
+    --edge-strong: #cdd4e2;
+    --text: #141824;
+    --muted: #5b6377;
+    --faint: #8b93a6;
+    --accent: #2f6bff;
+    --accent-soft: #2f6bff22;
+    --verified: #0f9d6b;
+    --verified-soft: #0f9d6b1f;
+    --attention: #b7791f;
+    --attention-soft: #b7791f1f;
+    --shadow: 0 24px 60px rgba(23,38,80,.10);
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #0a0c11;
+      --panel: #12151d;
+      --panel-2: #171b25;
+      --edge: #242a39;
+      --edge-strong: #2f374a;
+      --text: #e9ecf4;
+      --muted: #8b93a6;
+      --faint: #5a6274;
+      --accent: #5b8dff;
+      --accent-soft: #5b8dff26;
+      --verified: #3ecf8e;
+      --verified-soft: #3ecf8e1f;
+      --attention: #e0a63a;
+      --attention-soft: #e0a63a1f;
+      --shadow: 0 28px 70px rgba(0,0,0,.5);
+    }
+  }
+  :root[data-theme="light"] {
+    --ground: #eef1f7; --panel: #ffffff; --panel-2: #f5f8fd; --edge: #dfe4ee; --edge-strong: #cdd4e2;
+    --text: #141824; --muted: #5b6377; --faint: #8b93a6; --accent: #2f6bff; --accent-soft: #2f6bff22;
+    --verified: #0f9d6b; --verified-soft: #0f9d6b1f; --attention: #b7791f; --attention-soft: #b7791f1f;
+    --shadow: 0 24px 60px rgba(23,38,80,.10);
+  }
+  :root[data-theme="dark"] {
+    --ground: #0a0c11; --panel: #12151d; --panel-2: #171b25; --edge: #242a39; --edge-strong: #2f374a;
+    --text: #e9ecf4; --muted: #8b93a6; --faint: #5a6274; --accent: #5b8dff; --accent-soft: #5b8dff26;
+    --verified: #3ecf8e; --verified-soft: #3ecf8e1f; --attention: #e0a63a; --attention-soft: #e0a63a1f;
+    --shadow: 0 28px 70px rgba(0,0,0,.5);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--ground); color: var(--text);
+    font-family: var(--font-sans); font-size: 16px; line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    background-image: radial-gradient(1000px 520px at 50% -8%, var(--accent-soft), transparent 68%);
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 30px 22px 72px; }
+
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .eyebrow {
+    font-family: var(--font-mono); font-size: 11.5px; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--accent); margin: 0 0 10px; font-weight: 600;
+  }
+  h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.08; letter-spacing: -.028em; margin: 0 0 14px; text-wrap: balance; font-weight: 750; }
+  h2 { font-size: 21px; letter-spacing: -.02em; margin: 0 0 4px; font-weight: 700; text-wrap: balance; }
+  .lede { font-size: 18px; color: var(--muted); margin: 0; max-width: 60ch; }
+  section { margin-top: 56px; }
+  .sec-head { margin-bottom: 20px; }
+  .sec-head p { margin: 6px 0 0; color: var(--muted); font-size: 15px; max-width: 62ch; }
+
+  /* header */
+  header .brandline { display: flex; align-items: center; gap: 11px; margin-bottom: 22px; }
+  .mark { width: 34px; height: 34px; border-radius: 9px; flex: none; display: grid; place-items: center;
+          background: linear-gradient(150deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #000));
+          box-shadow: 0 4px 14px var(--accent-soft); }
+  .mark svg { width: 18px; height: 18px; }
+  .brandline .name { font-family: var(--font-mono); font-weight: 600; font-size: 15px; letter-spacing: -.01em; }
+  .brandline .by { color: var(--faint); font-size: 13px; margin-left: auto; font-family: var(--font-mono); }
+
+  /* metric readout */
+  .readout { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px;
+             background: var(--edge); border: 1px solid var(--edge); border-radius: var(--radius);
+             overflow: hidden; margin-top: 26px; }
+  .metric { background: var(--panel); padding: 15px 16px; }
+  .metric .v { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+  .metric .v .u { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .metric .k { font-size: 11.5px; color: var(--muted); margin-top: 3px; letter-spacing: .02em; }
+  @media (max-width: 560px) { .readout { grid-template-columns: repeat(2, 1fr); } }
+
+  /* console */
+  .console { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+  .console-top { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--edge); background: var(--panel-2); }
+  .dot3 { display: flex; gap: 6px; }
+  .dot3 i { width: 10px; height: 10px; border-radius: 50%; background: var(--edge-strong); }
+  .console-top .title { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
+  .console-body { padding: 18px; }
+
+  .prompt-label { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin-bottom: 9px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chip { font-family: var(--font-sans); font-size: 13.5px; padding: 8px 13px; border-radius: 9px;
+          border: 1px solid var(--edge-strong); background: var(--panel-2); color: var(--text); cursor: pointer; transition: .15s; }
+  .chip:hover { border-color: var(--accent); }
+  .chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .chip.oos[aria-pressed="true"] { border-color: var(--attention); background: var(--attention-soft); color: var(--attention); }
+  .run { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 13.5px; font-weight: 600;
+         padding: 10px 16px; border-radius: 9px; border: 0; cursor: pointer; color: #fff;
+         background: linear-gradient(150deg, var(--accent), color-mix(in srgb, var(--accent) 62%, #000)); }
+  .run:hover { filter: brightness(1.07); }
+  .run:disabled { opacity: .55; cursor: default; filter: none; }
+  .run svg { width: 13px; height: 13px; }
+
+  /* trace */
+  .trace { margin-top: 20px; display: flex; flex-direction: column; }
+  .stage { display: grid; grid-template-columns: 128px 1fr; gap: 16px; padding: 2px 0; position: relative; }
+  .stage .rail { position: relative; display: flex; flex-direction: column; align-items: flex-start; }
+  .stage .tag { font-family: var(--font-mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+                color: var(--faint); display: flex; align-items: center; gap: 8px; padding-top: 3px; }
+  .node { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--edge-strong); background: var(--panel); flex: none; transition: .3s; }
+  .connector { position: absolute; left: 4px; top: 22px; bottom: -10px; width: 3px; background: var(--edge); border-radius: 2px; }
+  .connector::after { content: ""; position: absolute; inset: 0; background: var(--accent); border-radius: 2px;
+                      transform: scaleY(0); transform-origin: top; transition: transform .35s ease; }
+  .content { padding-bottom: 22px; min-height: 8px; opacity: .32; transition: opacity .3s; }
+  .stage:last-child .content { padding-bottom: 0; }
+
+  .stage.on .node { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+  .stage.on .tag { color: var(--muted); }
+  .stage.on .content { opacity: 1; }
+  .stage.on .connector::after { transform: scaleY(1); }
+  .stage.verified .node { border-color: var(--verified); box-shadow: 0 0 0 4px var(--verified-soft); }
+  .stage.attention .node { border-color: var(--attention); box-shadow: 0 0 0 4px var(--attention-soft); }
+  .stage.attention .connector::after { background: var(--attention); }
+
+  .qtext { font-size: 17px; font-weight: 550; }
+  .meta { font-family: var(--font-mono); font-size: 13px; color: var(--muted); }
+  .meta b { color: var(--text); font-weight: 600; }
+  .passage { border-left: 2px solid var(--edge-strong); padding: 4px 0 4px 13px; color: var(--muted); font-size: 14.5px; }
+  .passage .hl { color: var(--text); background: var(--accent-soft); padding: 1px 3px; border-radius: 3px; }
+  .cite { display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-mono); font-size: 12px;
+          background: var(--panel-2); border: 1px solid var(--edge); border-radius: 7px; padding: 4px 9px; color: var(--muted); margin-top: 10px; }
+  .cite b { color: var(--text); }
+  .verdict { font-family: var(--font-mono); font-size: 13.5px; display: inline-flex; align-items: center; gap: 8px; }
+  .verdict.ok { color: var(--verified); }
+  .verdict.no { color: var(--attention); }
+
+  .answer-card { border: 1px solid var(--verified); background: var(--verified-soft); border-radius: 12px; padding: 15px 17px; }
+  .answer-card .a { font-size: 16.5px; line-height: 1.5; }
+  .answer-card .badge { font-family: var(--font-mono); font-size: 12px; color: var(--verified); display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; font-weight: 600; }
+  .escalate-card { border: 1px solid var(--attention); background: var(--attention-soft); border-radius: 12px; padding: 15px 17px; }
+  .escalate-card .a { font-size: 16px; line-height: 1.5; }
+  .escalate-card .badge { font-family: var(--font-mono); font-size: 12px; color: var(--attention); display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; font-weight: 600; }
+  .svg-i { width: 14px; height: 14px; flex: none; }
+
+  /* credibility grid */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 620px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); padding: 20px; }
+  .card .ct { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); margin-bottom: 9px; }
+  .card h3 { margin: 0 0 7px; font-size: 17px; letter-spacing: -.01em; }
+  .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+  .card p b { color: var(--text); font-weight: 600; }
+
+  .bars { margin-top: 14px; display: flex; flex-direction: column; gap: 9px; }
+  .bar-row { display: grid; grid-template-columns: 62px 1fr auto; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 12px; }
+  .bar-row .lab { color: var(--faint); }
+  .bar { height: 9px; border-radius: 5px; background: var(--edge); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 5px; }
+  .bar-row .val { color: var(--text); font-variant-numeric: tabular-nums; }
+
+  /* architecture */
+  .arch { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); padding: 20px; }
+  .lanes { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; }
+  @media (max-width: 620px) { .lanes { grid-template-columns: 1fr; } .lanes .hub { transform: rotate(90deg); } }
+  .lane { border: 1px solid var(--edge); border-radius: 11px; padding: 14px; background: var(--panel-2); }
+  .lane .lt { font-family: var(--font-mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+  .flowstep { font-family: var(--font-mono); font-size: 12.5px; color: var(--text); padding: 6px 9px; border: 1px solid var(--edge); border-radius: 7px; background: var(--panel); margin-bottom: 7px; }
+  .flowstep:last-child { margin-bottom: 0; }
+  .flowstep .sub { color: var(--faint); }
+  .hub { text-align: center; }
+  .hub .cyl { font-family: var(--font-mono); font-size: 12px; color: var(--accent); border: 1px solid var(--accent); border-radius: 9px; padding: 10px 12px; background: var(--accent-soft); font-weight: 600; }
+  .hub .arr { color: var(--faint); font-size: 18px; line-height: 1; margin: 6px 0; }
+  .arch-note { margin: 14px 0 0; color: var(--muted); font-size: 14px; }
+
+  /* status / roadmap */
+  .status-lede { color: var(--muted); max-width: 64ch; margin: 0 0 18px; font-size: 15.5px; }
+  .status-lede b { color: var(--text); }
+  .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; background: var(--edge); border: 1px solid var(--edge); border-radius: var(--radius); overflow: hidden; }
+  .steps li { background: var(--panel); padding: 13px 16px; display: grid; grid-template-columns: 26px 1fr; gap: 12px; align-items: baseline; }
+  .steps .n { font-family: var(--font-mono); font-size: 12px; color: var(--accent); font-weight: 600; }
+  .steps .t { font-size: 14.5px; }
+  .steps .t b { font-weight: 600; }
+  .steps .t span { color: var(--muted); }
+
+  footer { margin-top: 60px; padding-top: 22px; border-top: 1px solid var(--edge); display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; }
+  footer a { color: var(--accent); text-decoration: none; font-family: var(--font-mono); font-size: 13.5px; }
+  footer a:hover { text-decoration: underline; }
+  footer .spacer { flex: 1; }
+  footer .tag { font-family: var(--font-mono); font-size: 12.5px; color: var(--faint); }
+
+  a:focus-visible, button:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    .connector::after, .content, .node { transition: none; }
+  }
+</style>
+
+<main class="wrap">
+  <header>
+    <div class="brandline">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="4.4"/><circle cx="12" cy="12" r="1.4" fill="#fff" stroke="none"/></svg>
+      </span>
+      <span class="name">grounded-agent</span>
+      <span class="by">by Emre Turan</span>
+    </div>
+    <p class="eyebrow">Retrieval-grounded Q&amp;A &middot; how it works</p>
+    <h1>An agent that answers only from your documents - cited, and honest about what it doesn&rsquo;t know.</h1>
+    <p class="lede">Ingest documents, then ask by voice or text. Every answer is composed from retrieved
+      passages and carries its source; when the passages don&rsquo;t support an answer, it declines and
+      escalates instead of guessing. Below is a real query, traced end to end.</p>
+
+    <div class="readout" role="list">
+      <div class="metric" role="listitem"><div class="v">3<span class="u"> ms</span></div><div class="k">Warm retrieval</div></div>
+      <div class="metric" role="listitem"><div class="v">900<span class="u">&times;</span></div><div class="k">Speedup, measured</div></div>
+      <div class="metric" role="listitem"><div class="v">10<span class="u">/10</span></div><div class="k">Answer eval</div></div>
+      <div class="metric" role="listitem"><div class="v">~0.02<span class="u">&cent;</span></div><div class="k">Cost / query</div></div>
+    </div>
+  </header>
+
+  <section aria-label="Live trace">
+    <div class="sec-head">
+      <p class="eyebrow">Live trace</p>
+      <h2>Run a query through the pipeline</h2>
+      <p>Real questions, real retrieved passages, real answers - replayed from the running system (no keys needed).</p>
+    </div>
+
+    <div class="console">
+      <div class="console-top">
+        <span class="dot3" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="title mono">trace &middot; /ask</span>
+      </div>
+      <div class="console-body">
+        <div class="prompt-label">Pick a question</div>
+        <div class="chips" id="chips" role="group" aria-label="Example questions">
+          <button class="chip" data-key="vacation" aria-pressed="true">How many vacation days do full-time employees get?</button>
+          <button class="chip" data-key="match" aria-pressed="false">What is the company 401(k) match?</button>
+          <button class="chip oos" data-key="pet" aria-pressed="false">Do you offer pet insurance for employees?</button>
+        </div>
+        <button class="run" id="run">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+          Run trace
+        </button>
+
+        <div class="trace" id="trace" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-label="Why it's trustworthy">
+    <div class="sec-head">
+      <p class="eyebrow">The credibility layer</p>
+      <h2>Why you can trust what it says</h2>
+      <p>The engineering that separates a grounded system from a chatbot that sounds confident and makes things up.</p>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div class="ct">Grounded &amp; cited</div>
+        <h3>Every answer is traceable</h3>
+        <p>Answers are composed <b>only</b> from retrieved passages and show their source - document and page. Nothing is invented; you can always check the receipt.</p>
+      </div>
+      <div class="card">
+        <div class="ct">No bluffing</div>
+        <h3>It declines instead of guessing</h3>
+        <p>Retrieval always returns the nearest passage - so the guard is at the <b>grounding step</b>: if the passage doesn&rsquo;t support an answer, the agent refuses and escalates to a human. Verified to correctly decline out-of-document questions.</p>
+      </div>
+      <div class="card">
+        <div class="ct">Measured, not assumed</div>
+        <h3>A 900&times; win found by profiling</h3>
+        <p>Retrieval was <b>2,800&nbsp;ms</b>/query. Profiling showed the vector index was reloaded on every call - a redundant expensive op in the hot path. Load once per process: <b>3&nbsp;ms</b>.</p>
+        <div class="bars" aria-hidden="true">
+          <div class="bar-row"><span class="lab">before</span><span class="bar"><i style="width:100%;background:var(--attention)"></i></span><span class="val">2,800 ms</span></div>
+          <div class="bar-row"><span class="lab">after</span><span class="bar"><i style="width:2%;background:var(--verified)"></i></span><span class="val">3 ms</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="ct">Evaluated</div>
+        <h3>Accuracy is scored, not claimed</h3>
+        <p>Answer accuracy is scored with <b>promptfoo</b> - 10/10 on a sample set, including correctly declining an out-of-scope question. Faithfulness scoring (does the answer match its sources?) is the next layer.</p>
+      </div>
+    </div>
+  </section>
+
+  <section aria-label="Architecture">
+    <div class="sec-head">
+      <p class="eyebrow">Architecture</p>
+      <h2>Two lanes that meet only at the index</h2>
+      <p>Anything can <i>write</i> to the store; the agent only ever <i>reads</i> it. Swapping the ingestion source never touches the read path.</p>
+    </div>
+    <div class="arch">
+      <div class="lanes">
+        <div class="lane">
+          <div class="lt">Ingestion - write</div>
+          <div class="flowstep">PDF / MD / TXT</div>
+          <div class="flowstep">chunk <span class="sub">&middot; extract + split</span></div>
+          <div class="flowstep">write_docs <span class="sub">&rarr; index</span></div>
+        </div>
+        <div class="hub" aria-hidden="true">
+          <div class="cyl">Moss<br>vector index</div>
+          <div class="arr">&harr;</div>
+          <div class="lt mono" style="font-size:11px;color:var(--faint)">meet here</div>
+        </div>
+        <div class="lane">
+          <div class="lt">Retrieval - read</div>
+          <div class="flowstep">question <span class="sub">&middot; voice / text</span></div>
+          <div class="flowstep">retrieve <span class="sub">&middot; load-once &middot; 3 ms</span></div>
+          <div class="flowstep">ground &rarr; cite &rarr; answer / escalate</div>
+        </div>
+      </div>
+      <p class="arch-note">Logic lives in a core library; the CLI, the HTTP API, and the web UI all call it and hold
+        no logic of their own. The UI is a pure client - it only calls the API.</p>
+    </div>
+  </section>
+
+  <section aria-label="Status">
+    <div class="sec-head">
+      <p class="eyebrow">Honest status</p>
+      <h2>A working prototype - and the path to production</h2>
+    </div>
+    <p class="status-lede">The core loop is solid and measured, but it is <b>deliberately not yet
+      production-hardened</b>. Knowing what&rsquo;s missing - and the order to fix it - is part of the design.
+      This is the roadmap I&rsquo;d take it to production, in priority order:</p>
+    <ol class="steps">
+      <li><span class="n">01</span><span class="t"><b>Answer-grading harness</b> <span>- faithfulness + context precision/recall on a real eval set, gated in CI.</span></span></li>
+      <li><span class="n">02</span><span class="t"><b>Observability</b> <span>- per-request tracing of retrieved passages, latency, tokens, and cost.</span></span></li>
+      <li><span class="n">03</span><span class="t"><b>Deploy</b> <span>- container + host, reachable at a URL.</span></span></li>
+      <li><span class="n">04</span><span class="t"><b>Retrieval quality</b> <span>- reranking and hybrid search, measured against the eval set.</span></span></li>
+      <li><span class="n">05</span><span class="t"><b>Hardening</b> <span>- API auth, rate limiting, and a prompt-injection review of ingested content.</span></span></li>
+      <li><span class="n">06</span><span class="t"><b>Feedback loop</b> <span>- route escalations back into the eval set so quality improves measurably over time.</span></span></li>
+    </ol>
+  </section>
+
+  <footer>
+    <a href="https://github.com/turangenesis/grounded-agent">github.com/turangenesis/grounded-agent</a>
+    <span class="spacer"></span>
+    <span class="tag">grounded &middot; cited &middot; honest about what it doesn&rsquo;t know</span>
+  </footer>
+</main>
+
+<script>
+  const SCENARIOS = {
+    vacation: {
+      q: "How many vacation days do full-time employees get?",
+      latency: 3,
+      passage: 'Full-time employees receive <span class="hl">20 days of paid vacation per year</span>. Employees get 10 paid sick days per year.',
+      source: "acme_handbook", page: 1, supported: true,
+      answer: "Full-time employees receive 20 days of paid vacation per year.",
+      model: "claude-haiku-4-5"
+    },
+    match: {
+      q: "What is the company 401(k) match?",
+      latency: 3,
+      passage: 'Facilities &amp; benefits - the company <span class="hl">401(k) match is 4 percent of salary</span>; expense reimbursements are processed within 30 days.',
+      source: "acme_handbook", page: 1, supported: true,
+      answer: "The company matches 4% of your salary into your 401(k).",
+      model: "claude-haiku-4-5"
+    },
+    pet: {
+      q: "Do you offer pet insurance for employees?",
+      latency: 3,
+      passage: 'Facilities &amp; benefits - parking garage code 4471; 401(k) match 4 percent; expense reimbursements within 30 days.',
+      source: "acme_handbook", page: 1, supported: false,
+      answer: null,
+      escalation: "I don't have that in our help center yet. Rather than guess, let me connect you with a member of our team.",
+      model: "claude-haiku-4-5"
+    }
+  };
+
+  const svgCheck = '<svg class="svg-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+  const svgAlert = '<svg class="svg-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>';
+
+  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let current = "vacation";
+  let timers = [];
+  const esc = s => s;
+
+  function stageHTML(tag, content, cls) {
+    return '<div class="stage ' + (cls||'') + '"><div class="rail"><span class="node"></span><span class="connector"></span></div>'
+      + '<div class="tag-wrap"><div class="tag">' + tag + '</div></div></div>';
+  }
+
+  function buildStages(s) {
+    const passages = '<div class="passage">' + s.passage + '</div>'
+      + '<span class="cite"><svg class="svg-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v5h5"/><path d="M7 3h8l5 5v11a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/></svg> <b>' + s.source + '</b> &middot; p.' + s.page + '</span>';
+    const ground = s.supported
+      ? '<span class="verdict ok">' + svgCheck + ' Supported by the retrieved passage</span>'
+      : '<span class="verdict no">' + svgAlert + ' Retrieved text does not support an answer - refusing to guess</span>';
+    const response = s.supported
+      ? '<div class="answer-card"><div class="a">' + s.answer + '</div><div class="badge">' + svgCheck + ' Answered from your documents &middot; ' + s.model + '</div></div>'
+      : '<div class="escalate-card"><div class="a">' + s.escalation + '</div><div class="badge">' + svgAlert + ' Escalated to a human &middot; no answer invented</div></div>';
+
+    return [
+      { tag: "Question", cls: "", html: '<div class="qtext">&ldquo;' + s.q + '&rdquo;</div>' },
+      { tag: "Retrieve", cls: "", html: '<div class="meta">Moss vector index &middot; loaded once per process &middot; <b>' + s.latency + ' ms</b> warm &middot; nearest passages, ranked</div>' },
+      { tag: "Passages", cls: "", html: passages },
+      { tag: "Ground", cls: s.supported ? "verified" : "attention", html: ground },
+      { tag: "Response", cls: s.supported ? "verified" : "attention", html: response }
+    ];
+  }
+
+  function render(runAnimation) {
+    timers.forEach(clearTimeout); timers = [];
+    const s = SCENARIOS[current];
+    const stages = buildStages(s);
+    const host = document.getElementById("trace");
+    host.innerHTML = stages.map(st =>
+      '<div class="stage ' + st.cls + '"><div class="rail"><span class="node"></span><span class="connector"></span></div>'
+      + '<div><div class="tag">' + st.tag + '</div><div class="content">' + st.html + '</div></div></div>'
+    ).join("");
+    const els = [...host.querySelectorAll(".stage")];
+    if (runAnimation && !reduce) {
+      els.forEach((el, i) => {
+        timers.push(setTimeout(() => el.classList.add("on"), 90 + i * 480));
+      });
+      const btn = document.getElementById("run");
+      btn.disabled = true;
+      timers.push(setTimeout(() => { btn.disabled = false; }, 90 + els.length * 480));
+    } else {
+      els.forEach(el => el.classList.add("on"));
+    }
+  }
+
+  document.getElementById("chips").addEventListener("click", e => {
+    const b = e.target.closest(".chip"); if (!b) return;
+    current = b.dataset.key;
+    [...document.querySelectorAll(".chip")].forEach(c => c.setAttribute("aria-pressed", String(c === b)));
+    render(true);
+  });
+  document.getElementById("run").addEventListener("click", () => render(true));
+
+  // first paint: static, then a gentle auto-run so it's alive on load
+  render(false);
+  if (!reduce) { timers.push(setTimeout(() => render(true), 350)); }
+</script>
+
+</body>
+</html>
