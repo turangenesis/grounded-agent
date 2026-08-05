@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Support Assistant</title>
+<style>
+  :root {
+    --bg: #0e1014; --panel: #161922; --panel-2:#1c202b; --edge: #262b36; --text: #e8eaef;
+    --muted: #98a2b3; --accent: #5b8cff; --accent-2: #3a63c0; --ok: #3fb950; --amber:#e3a008;
+    --shadow: 0 18px 50px rgba(0,0,0,.45); --radius:16px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#eef1f6; --panel:#ffffff; --panel-2:#f5f7fa; --edge:#e3e6ea; --text:#141821;
+            --muted:#5b6472; --accent:#2f6bff; --accent-2:#2450c8; --ok:#1a7f37; --amber:#b45309;
+            --shadow: 0 18px 50px rgba(20,30,60,.12); }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;
+         background:
+           radial-gradient(1100px 600px at 50% -10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+           var(--bg);
+         color:var(--text); min-height:100vh; }
+  .app { max-width: 620px; margin: 0 auto; padding: 40px 18px 60px; }
+
+  /* header */
+  .hdr { display:flex; align-items:center; gap:13px; margin-bottom:18px; }
+  .logo { width:44px; height:44px; border-radius:12px; flex:none;
+          background: linear-gradient(150deg, var(--accent), var(--accent-2));
+          display:grid; place-items:center; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 40%, transparent); }
+  .logo svg { width:22px; height:22px; }
+  .brand .name { font-size:17px; font-weight:700; letter-spacing:-.01em; }
+  .brand .status { font-size:12.5px; color:var(--muted); display:flex; align-items:center; gap:6px; margin-top:1px; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--ok); box-shadow:0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+
+  /* board */
+  .board { background:var(--panel); border:1px solid var(--edge); border-radius:var(--radius);
+           box-shadow:var(--shadow); padding:26px 24px; }
+  .intro h1 { font-size:22px; margin:2px 0 6px; letter-spacing:-.02em; }
+  .intro .sub { color:var(--muted); margin:0 0 18px; font-size:14px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { background:var(--panel-2); color:var(--text); border:1px solid var(--edge); border-radius:999px;
+          padding:8px 14px; font-size:13px; cursor:pointer; transition:.15s; font-weight:500; }
+  .chip:hover { border-color:var(--accent); color:var(--accent); transform:translateY(-1px); }
+
+  /* answer */
+  .answer { font-size:16px; line-height:1.65; white-space:pre-wrap; }
+  .grounded { display:inline-flex; align-items:center; gap:6px; margin-top:14px;
+              font-size:12.5px; color:var(--ok); font-weight:600; }
+  .grounded svg { width:14px; height:14px; }
+  .cites { display:flex; flex-wrap:wrap; gap:7px; margin-top:12px; }
+  .citechip { display:inline-flex; align-items:center; gap:6px; background:var(--panel-2); border:1px solid var(--edge);
+              color:var(--muted); border-radius:8px; padding:5px 10px; font-size:12px; font-weight:500; }
+  .citechip b { color:var(--text); font-weight:600; }
+  details.sources { margin-top:14px; }
+  details.sources summary { cursor:pointer; color:var(--muted); font-size:12.5px; list-style:none; }
+  details.sources summary::-webkit-details-marker { display:none; }
+  details.sources summary::before { content:"▸ "; }
+  details.sources[open] summary::before { content:"▾ "; }
+  .passage { font-size:13px; color:var(--muted); border-left:2px solid var(--edge); padding:6px 12px; margin:9px 0; white-space:pre-wrap; }
+  .passage .cite { font-size:11.5px; color:var(--accent); font-weight:600; margin-bottom:4px; }
+
+  /* escalation */
+  .escalate { display:flex; gap:14px; align-items:flex-start; background:color-mix(in srgb, var(--amber) 10%, var(--panel));
+              border:1px solid color-mix(in srgb, var(--amber) 40%, var(--edge)); border-radius:12px; padding:16px 18px; }
+  .esc-icon { font-size:20px; line-height:1; margin-top:1px; }
+  .esc-title { font-weight:650; font-size:15px; }
+  .esc-sub { color:var(--muted); font-size:13.5px; margin:3px 0 12px; }
+  .esc-btn { background:var(--amber); color:#1a1200; border:0; border-radius:8px; padding:9px 15px;
+             font-size:13.5px; font-weight:650; cursor:pointer; }
+  .esc-done { display:flex; align-items:center; gap:8px; color:var(--ok); font-weight:600; font-size:14px; }
+
+  /* composer */
+  .composer { margin-top:14px; }
+  .askrow { display:flex; gap:9px; align-items:center; }
+  input[type=text] { flex:1; min-width:0; padding:14px 16px; border-radius:12px; border:1px solid var(--edge);
+                     background:var(--panel); color:var(--text); font-size:15px; box-shadow:var(--shadow); }
+  input[type=text]:focus { outline:none; border-color:var(--accent); }
+  button { border:0; border-radius:12px; cursor:pointer; font-weight:650; transition:.15s; }
+  .send { background:linear-gradient(150deg, var(--accent), var(--accent-2)); color:#fff; padding:14px 20px; font-size:15px;
+          box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 35%, transparent); }
+  .send:hover { filter:brightness(1.06); }
+  .send:disabled { opacity:.5; cursor:default; filter:none; }
+  .mic { background:var(--panel); color:var(--text); border:1px solid var(--edge); font-size:18px; padding:13px 15px; box-shadow:var(--shadow); }
+  .mic:hover { border-color:var(--accent); }
+  .mic.on { background:#c0392b; color:#fff; border-color:#c0392b; animation:pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100%{ box-shadow:0 0 0 0 rgba(192,57,43,.5);} 50%{ box-shadow:0 0 0 7px rgba(192,57,43,0);} }
+  .voiceFlag { font-size:12.5px; color:var(--muted); margin:9px 2px 0; min-height:16px; }
+  .voiceFlag.ok { color:var(--ok); }
+  .voicerow { display:flex; align-items:center; gap:8px; margin-top:8px; font-size:12.5px; color:var(--muted); }
+  .voicerow select { flex:1; min-width:0; padding:7px 9px; border-radius:8px; border:1px solid var(--edge);
+                     background:var(--panel); color:var(--muted); font-size:12px; }
+  .voicerow .stop { background:var(--panel); color:var(--muted); border:1px solid var(--edge); padding:7px 11px; font-size:12px; font-weight:600; }
+  .voicerow .stop:hover { border-color:var(--accent); color:var(--text); }
+
+  /* admin */
+  .admin { margin-top:26px; border-top:1px solid var(--edge); padding-top:14px; }
+  .admin > summary { cursor:pointer; color:var(--muted); font-size:12.5px; list-style:none; }
+  .admin > summary::-webkit-details-marker { display:none; }
+  .admin > summary::before { content:"⚙  "; }
+  .admin .panel2 { background:var(--panel-2); border:1px solid var(--edge); border-radius:12px; padding:16px; margin-top:12px; }
+  .admin label { font-size:11.5px; color:var(--muted); display:block; margin-bottom:4px; text-transform:uppercase; letter-spacing:.04em; }
+  .admin .row { display:flex; gap:10px; margin-bottom:12px; }
+  .admin .field { flex:1; min-width:0; }
+  .admin input[type=text] { padding:9px 11px; font-size:13px; box-shadow:none; }
+  .drop { border:1.5px dashed var(--edge); border-radius:10px; padding:20px; text-align:center; color:var(--muted);
+          cursor:pointer; transition:.15s; font-size:13px; }
+  .drop:hover, .drop.over { border-color:var(--accent); color:var(--text); }
+  .adminFlag { font-size:12.5px; color:var(--muted); margin-top:9px; min-height:16px; }
+  .adminFlag.ok { color:var(--ok); }
+
+  .spin { display:inline-block; width:13px; height:13px; border:2px solid var(--muted); border-top-color:transparent;
+          border-radius:50%; animation:spin .7s linear infinite; vertical-align:middle; margin-right:5px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="hdr">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+      </svg>
+    </div>
+    <div class="brand">
+      <div class="name">Support Assistant</div>
+      <div class="status"><span class="dot"></span> Online · typically replies instantly</div>
+    </div>
+  </div>
+
+  <div class="board">
+    <div class="intro" id="intro">
+      <h1>How can we help?</h1>
+      <p class="sub">Ask a question and get an instant answer from our help center — by text or voice.</p>
+      <div class="chips">
+        <button class="chip" onclick="askExample('What is your refund policy?')">What is your refund policy?</button>
+        <button class="chip" onclick="askExample('How do I reset my password?')">How do I reset my password?</button>
+        <button class="chip" onclick="askExample('What are your support hours?')">What are your support hours?</button>
+      </div>
+    </div>
+    <div id="result"></div>
+  </div>
+
+  <div class="composer">
+    <div class="askrow">
+      <input id="q" type="text" placeholder="Type your question…" onkeydown="if(event.key==='Enter')ask()" />
+      <button id="micBtn" class="mic" onclick="talk()" title="Ask by voice">🎤</button>
+      <button id="askBtn" class="send" onclick="ask()">Ask</button>
+    </div>
+    <div class="voiceFlag" id="voiceFlag"></div>
+    <div class="voicerow">
+      <span>Reply voice</span>
+      <select id="voiceSel"></select>
+      <button class="stop" onclick="stopSpeaking()" title="Stop the spoken answer">⏹ Stop</button>
+    </div>
+  </div>
+
+  <details class="admin">
+    <summary>Admin · connect your help center</summary>
+    <div class="panel2">
+      <div class="row">
+        <div class="field"><label>Knowledge base</label><input id="index" type="text" value="eval" /></div>
+        <div class="field"><label>Workspace (optional)</label><input id="client" type="text" placeholder="e.g. acme" /></div>
+      </div>
+      <div class="drop" id="drop">
+        <strong>Drop your help docs here</strong> or click to choose · .pdf .md .txt
+        <input id="file" type="file" accept=".pdf,.md,.markdown,.txt,.text" hidden />
+      </div>
+      <div class="adminFlag" id="ingestFlag"></div>
+    </div>
+  </details>
+
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const idx = () => $('index').value.trim() || 'eval';
+const cli = () => $('client').value.trim();
+
+// ---- ingest (admin) ----
+const drop = $('drop'), file = $('file');
+drop.onclick = () => file.click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); };
+file.onchange = () => { if (file.files[0]) upload(file.files[0]); };
+
+async function upload(f) {
+  const flag = $('ingestFlag');
+  flag.className = 'adminFlag'; flag.innerHTML = `<span class="spin"></span> connecting <b>${escapeHtml(f.name)}</b>…`;
+  const fd = new FormData();
+  fd.append('file', f); fd.append('index', idx());
+  if (cli()) fd.append('client', cli());
+  try {
+    const r = await fetch('/ingest', { method: 'POST', body: fd });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || 'ingest failed');
+    flag.className = 'adminFlag ok';
+    flag.textContent = `✓ connected — ${j.chunks} passage(s) from "${j.source}" are now searchable`;
+  } catch (e) { flag.className = 'adminFlag'; flag.textContent = '✗ ' + e.message; }
+}
+
+// ---- voice input: browser speech-to-text -> same /ask -> speak the answer ----
+let speakBack = false;
+function talk() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const flag = $('voiceFlag'), mic = $('micBtn');
+  if (!SR) { flag.className='voiceFlag'; flag.textContent = 'Voice input needs Chrome or Edge. Typing works everywhere.'; return; }
+  const rec = new SR();
+  rec.lang = 'en-US'; rec.interimResults = false; rec.maxAlternatives = 1;
+  mic.classList.add('on'); flag.className='voiceFlag'; flag.innerHTML = '<span class="spin"></span> listening… speak now';
+  rec.onresult = e => {
+    const text = e.results[0][0].transcript;
+    $('q').value = text; flag.textContent = 'heard: "' + text + '"';
+    speakBack = true; ask();
+  };
+  rec.onerror = e => { flag.textContent = 'voice error: ' + e.error + ' (typing still works)'; };
+  rec.onend = () => mic.classList.remove('on');
+  rec.start();
+}
+let voices = [];
+function loadVoices() {
+  if (!window.speechSynthesis) return;
+  voices = window.speechSynthesis.getVoices();
+  const sel = $('voiceSel'); if (!sel) return;
+  const keep = sel.value;
+  sel.innerHTML = voices.length
+    ? voices.map((v, i) => `<option value="${i}">${v.name} (${v.lang})</option>`).join('')
+    : '<option>(browser default)</option>';
+  if (keep) sel.value = keep;
+}
+if (window.speechSynthesis) { loadVoices(); window.speechSynthesis.onvoiceschanged = loadVoices; }
+function stopSpeaking() { if (window.speechSynthesis) window.speechSynthesis.cancel(); }
+function speak(text) {
+  if (!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.rate = 1.03;
+  const i = $('voiceSel') && $('voiceSel').value;
+  if (voices[i]) u.voice = voices[i];
+  window.speechSynthesis.speak(u);
+}
+
+// ---- ask ----
+function askExample(text) { $('q').value = text; ask(); }
+
+const ESCALATE_LINE = "I don't have that in our help center yet. Let me connect you with a member of our team.";
+
+async function ask() {
+  const q = $('q').value.trim(); if (!q) return;
+  $('intro').style.display = 'none';
+  const btn = $('askBtn'), out = $('result');
+  btn.disabled = true; out.innerHTML = '<div class="answer"><span class="spin"></span> finding your answer…</div>';
+  try {
+    const r = await fetch('/ask', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ question: q, index: idx(), client: cli() || null })
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || 'ask failed');
+    const chunks = j.chunks || [];
+    const sources = j.sources || null;
+
+    // Can't answer from the docs (nothing retrieved, or the answer isn't supported)
+    // -> deflect safely: escalate to a human, never guess.
+    if (j.escalate || !chunks.length) {
+      out.innerHTML = renderEscalation();
+      if (speakBack) { speak(ESCALATE_LINE); speakBack = false; }
+      return;
+    }
+
+    const answerText = j.answer || chunks[0];
+    let html = `<div class="answer">${escapeHtml(answerText)}</div>`;
+    html += `<div class="grounded">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+        Answered from your help center</div>`;
+
+    // Visible source citations (the trust layer).
+    if (sources && sources.length) {
+      const seen = new Set(); let chips = '';
+      for (const s of sources) {
+        const key = (s.source || 'document') + '|' + (s.page ?? '');
+        if (seen.has(key)) continue; seen.add(key);
+        chips += `<span class="citechip">📄 <b>${escapeHtml(s.source || 'document')}</b>${s.page != null ? ' · p.' + escapeHtml(String(s.page)) : ''}</span>`;
+      }
+      html += `<div class="cites">${chips}</div>`;
+    }
+
+    // Full passages, tucked away for anyone who wants to verify.
+    const inner = sources
+      ? sources.map(s => `<div class="passage"><div class="cite">${escapeHtml(s.source || 'document')}${s.page != null ? ' · p.' + escapeHtml(String(s.page)) : ''}</div>${escapeHtml(s.text)}</div>`).join('')
+      : chunks.map(c => `<div class="passage">${escapeHtml(c)}</div>`).join('');
+    html += `<details class="sources"><summary>Show the exact passages (${chunks.length})</summary>${inner}</details>`;
+
+    out.innerHTML = html;
+    if (speakBack) { speak(answerText); speakBack = false; }
+  } catch (e) {
+    out.innerHTML = '<div class="answer">Something went wrong reaching support. Please try again.</div>';
+    speakBack = false;
+  } finally { btn.disabled = false; }
+}
+
+function renderEscalation() {
+  return `<div class="escalate">
+    <div class="esc-icon">💬</div>
+    <div>
+      <div class="esc-title">I don't have that in our help center yet.</div>
+      <div class="esc-sub">Rather than guess, let me connect you with a member of our team.</div>
+      <button class="esc-btn" onclick="handoff(this)">Talk to our team →</button>
+    </div>
+  </div>`;
+}
+function handoff(btn) {
+  btn.outerHTML = '<div class="esc-done">✓ Thanks — a team member will be with you shortly.</div>';
+}
+
+function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+</script>
+</body>
+</html>
